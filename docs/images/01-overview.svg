@@ -35,9 +35,9 @@
 
   <g>
     <rect x="715" y="80" width="160" height="96" rx="14" fill="#fff5e8" stroke="#e09a3a" stroke-width="2"/>
-    <text x="795" y="112" text-anchor="middle" font-size="16" font-weight="700" fill="#9a5f10">车机</text>
-    <text x="795" y="138" text-anchor="middle" font-size="12.5" fill="#7a5520">hermes-livestream</text>
-    <text x="795" y="158" text-anchor="middle" font-size="12.5" fill="#7a5520">哨兵模式开启</text>
+    <text x="795" y="112" text-anchor="middle" font-size="16" font-weight="700" fill="#9a5f10">车机（先刷入）</text>
+    <text x="795" y="138" text-anchor="middle" font-size="12.5" fill="#7a5520">car/apply_all.sh</text>
+    <text x="795" y="158" text-anchor="middle" font-size="12.5" fill="#7a5520">hermes-livestream + 哨兵</text>
   </g>
 
   <g>
