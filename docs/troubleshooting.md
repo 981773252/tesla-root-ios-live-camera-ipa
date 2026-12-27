@@ -27,6 +27,8 @@
 
 ## D. 点「实时摄像头」没有画面
 
+**先确认有没有按 [README 第四章](../README.md#四前置车机侧先刷入务必先做) 先刷入车机**：[tesla-cn-live-camera-mod](https://github.com/981773252/tesla-cn-live-camera-mod) 的 `sh car/apply_all.sh`。车机没刷（或车机重启后 `/tmp` 被清空、bind-mount 失效）是「入口有、画面没有」最常见的原因；刷完记得在车机开启哨兵模式与「通过手机应用程序查看摄像头」。
+
 App 内的门控已全部拆除，剩下的在车机 / 云端链路：
 
 ```bash
@@ -42,7 +44,7 @@ lv GUI_sentryModeState
 
 期望：`GUI_mobileCameraAccessEnabled=true`、`FEATURE_CamViewerServiceEnabled=true`、`Premium`、`hermes-livestream` 处于 run、哨兵模式开启。
 
-车机上还需在「控制 → 安全」里开启「通过手机应用程序查看摄像头」。若日志里出现 factory / country 门控，说明车机侧 run 脚本需要处理（不同固件偏移不同，见 `docs/technical.md` 第 7 节）。
+车机上还需在「控制 → 安全」里开启「通过手机应用程序查看摄像头」。若日志里出现 factory / country 门控，说明车机侧 run 脚本需要处理（不同固件偏移不同，见 `docs/technical.md` 第 7 节与参考仓库的 `car/apply_all.sh`）。
 
 ## E. 两个黄色感叹号还在
 
