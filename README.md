@@ -9,6 +9,8 @@
 | **IPA 安装包** | 在 `main.jsbundle`（Hermes v96）里打好的补丁，解锁实时摄像头入口与预览页 |
 | **`TeslaKeychainFix.dylib` 注入程序** | 修复免费个人证书重签后钥匙串组丢失导致的「每次重登 / 手机钥匙无法设置」 |
 
+> 🚨 **安装顺序：先在车机上刷入 [tesla-cn-live-camera-mod](https://github.com/981773252/tesla-cn-live-camera-mod)，再签名安装本仓库的 IPA。** 车机侧没就绪，iOS 端补丁再全也连不出画面。详见 [第四章](#四前置车机侧先刷入务必先做)。
+
 > ⚠️ 请先阅读 [DISCLAIMER.md](DISCLAIMER.md)。IPA 为脱壳重打包包，**不含** Tesla 官方签名，需要自行用轻松签 / Sideloadly 等工具重签安装。本仓库不提供任何 Apple 证书、描述文件或账号。
 
 ---
@@ -23,7 +25,7 @@
 | 手机钥匙 | 「启动蓝牙以便使用手机钥匙」，无法设置 | ✅ 出现「设置」按钮 |
 | 两个点不动、忽略不掉的黄色感叹号 | 常驻首页 | ✅ 从渲染数组中移除 |
 
-**适用条件**（其它版本需重新定位偏移，见 [自制补丁](#九自制补丁)）：
+**适用条件**（其它版本需重新定位偏移，见 [自制补丁](#十自制补丁)）：
 
 - Tesla App iOS **4.63.5 (4961)**，脱壳 IPA，`com.teslamotors.TeslaApp`
 - `main.jsbundle` = Hermes bytecode **v96**，大小 **130,755,079** 字节，原版 md5 `e57981d142202c119183483525663411`
@@ -34,6 +36,8 @@
 ---
 
 ## 二、整体链路图解
+
+<img src="docs/images/00-order.svg" alt="安装顺序" width="100%">
 
 <img src="docs/images/01-overview.svg" alt="整体链路" width="100%">
 
@@ -57,17 +61,71 @@
 
 ---
 
-## 四、准备工作
+## 四、前置：车机侧先刷入（务必先做）
+
+> **顺序：第 0 步刷车机 → 第 1 步签名装 iPhone → 第 2 步验证。** 反过来做只会得到「入口有、画面没有」。
+
+本仓库解决的是 **iPhone App 端**（门控 + 签名能力）；**车机端**由另一个仓库负责：
+
+🔗 **[981773252/tesla-cn-live-camera-mod](https://github.com/981773252/tesla-cn-live-camera-mod)**
+
+该项目在中国区车机上解锁「远程实时摄像头」与「远程行车记录仪回放」，做法是内存 bind-mount 补丁（`libQtCarGUI.so` 3 处 + `QtCarServer` 4 处字节补丁 + `hermes-livestream` run 脚本去 factory 门控），不改只读 rootfs，重启即失效。
+
+### 4.1 刷入步骤
+
+前置：车机已 root 且能拿到 root shell（例如 Tesla-USB-Root 的反向隧道 `ssh -i <key> -p 2200 root@127.0.0.1`），车辆驻车 P 挡。
+
+1. 把该仓库的 `car/` 目录传到车机（例如 `/tmp/car`）
+2. 在车机 root shell 执行：
+
+```sh
+sh /tmp/car/apply_all.sh
+```
+
+脚本会：校验原版二进制 md5 → 在 `/tmp` 生成补丁副本 → `mount --bind` 覆盖 → 重启 `qtcar` / `qtcar-carserver` / 拉起 `hermes-livestream` → 设置数据值并创建 `/tmp/dashcam/remote_dashcam_enabled`。
+
+3. 在**车机上开启哨兵模式**：控制 → 安全 → 哨兵模式 → 开（`GUI_sentryModeState` 变为 `Idle` 等非 Off）
+4. 车机上开启「**通过手机应用程序查看摄像头**」（控制 → 安全）
+5. 验证车机已就绪：
+
+```sh
+sv status hermes-livestream            # 应为 run
+ls -la /tmp/dashcam/remote_dashcam_enabled
+lv GUI_mobileCameraAccessEnabled        # true
+lv FEATURE_CamViewerServiceEnabled     # true
+lv VAPI_connectivityPackage            # Premium（Base 需车机补丁补齐）
+lv GUI_sentryModeState                  # 非 Off
+```
+
+> ⚠️ **车机重启后 `/tmp` 清空、bind-mount 失效 —— 重启后要重新执行一次 `sh car/apply_all.sh`。**
+> 回滚：`sh car/revert_all.sh`，或直接重启车机（补丁都在 tmpfs）。
+
+### 4.2 版本匹配（很重要）
+
+该仓库的偏移**只匹配已验证固件** `feature-2026.14.13-4-d87d2e2c46`（Intel ICE x86-64）的二进制 md5：
+
+| 文件 | 原版 md5 |
+|---|---|
+| `/usr/tesla/UI/lib/libQtCarGUI.so.1.0.0` | `d9ad2569ca554a0fb3befd9e6766e7bc` |
+| `/usr/tesla/UI/bin/QtCarServer` | `f9b6946ca73120381e7a1de4a9771d72` |
+
+**md5 对不上就不要硬刷**，脚本会自行校验并拒绝执行；其它固件需按该仓库 `docs/technical-report.md` 的方法用 `objdump` / `nm -C` 重新定位 `VehicleUtils::hasMobileDashcamViewer` / `hasWebcamFeature` 等符号及 CN 比较（`cmpl $0x434E`）。
+
+本项目实测车机为 `feature-2026.26.200-fsd-cn` + Premium，`GUI_mobileCameraAccessEnabled` / `FEATURE_CamViewerServiceEnabled` 均为 true、`hermes-livestream` run 脚本已去 factory 门控，**本身已满足条件，无需刷入** —— 如果你的车也是这类已就绪状态，直接跳到[第五章准备工作](#五准备工作)签名即可。判断是否就绪，用上面 4.1 第 5 步那组命令。
+
+---
+
+## 五、准备工作
 
 1. 一台 iPhone（已安装**轻松签 / ESign**，且已登录自己的 Apple ID、导入过个人证书与描述文件）
 2. 一台电脑（用于下载 Release 附件、隔空投送到 iPhone）
 3. 从 Releases 下载 `Tesla-4.63.5-LiveCam-v5.zip`，**隔空投送**到 iPhone，用「文件」App 解压
 4. 确认 iPhone 上**已卸载**旧版 Tesla App（避免新旧签名身份的钥匙串组不通）
-5. 车辆：确认哨兵模式已开启（首页行描述会显示「已启用哨兵模式」）
+5. 车辆：**确认已完成[第四章](#四前置车机侧先刷入务必先做)的车机刷入或车机已就绪**，且哨兵模式已开启（首页行描述会显示「已启用哨兵模式」）
 
 ---
 
-## 五、详细操作步骤（图解）
+## 六、详细操作步骤（图解）
 
 <img src="docs/images/02-signing-flow.svg" alt="签名流程" width="100%">
 
@@ -120,7 +178,7 @@
 
 ---
 
-## 六、安装签名教程（三种方式对比）
+## 七、安装签名教程（三种方式对比）
 
 | 方式 | 能否用 | 说明 |
 |---|---|---|
@@ -128,7 +186,7 @@
 | **Sideloadly + 免费 Apple ID** | ⚠️ 可用但不推荐 | 免费账号不给 App Group / NFC / Apple Pay / associated-domains；需自行解决钥匙串问题 |
 | **付费开发者账号 / TrollStore（巨魔）** | ✅ 最完整 | 能保留原包完整 entitlements，钥匙串、App Group、推送全正常，可以不用注入 dylib |
 
-### 6.1 为什么免费 ID 一定需要注入
+### 7.1 为什么免费 ID 一定需要注入
 
 原包 entitlements 里有：
 
@@ -144,7 +202,7 @@ aps-environment = production
 
 > 技术细节：Tesla 主程序使用 **dyld chained fixups**（无 `__la_symbol_ptr`），普通 fishhook 无效，因此采用直接改写 GOT 槽位的方式。槽位偏移由 `dyld_info -fixups` 静态解出，重签名不会变。
 
-### 6.2 若你能用付费开发者账号 / TrollStore
+### 7.2 若你能用付费开发者账号 / TrollStore
 
 可改用 `codesign` 保留原包 entitlements 的方式，不需要注入 dylib：
 
@@ -155,13 +213,13 @@ codesign -f -s "你的证书" --entitlements entitlements-original.plist \
 
 把 `keychain-access-groups` 里的 Team ID 换成你自己的；注意不能原样套用 Tesla 自己的 Team ID。
 
-### 6.3 两个黄色感叹号为什么点不动、忽略不了
+### 7.3 两个黄色感叹号为什么点不动、忽略不了
 
 它们不是本地通知，是**服务端下发的账户待办行**，在首页 `VehicleCTARow` 的 CTA 数组里由 `superchargerHasBalance`、`getSecureYourAccountStatus` 等状态驱动：点击走外部跳转（免费证书无 associated-domains），`canDismiss` / `dismissBanner` 的忽略状态依赖 App Group（免费账号拿不到）。本补丁直接把这 5 个横幅行从渲染数组里移除，因此不再出现，也不 affecting 其它行。
 
 ---
 
-## 七、补丁内容速览
+## 八、补丁内容速览
 
 四个函数整体替换为 `LoadConstTrue; Ret`（不再看服务端状态）：
 
@@ -188,7 +246,7 @@ codesign -f -s "你的证书" --entitlements entitlements-original.plist \
 
 ---
 
-## 八、常见问题
+## 九、常见问题
 
 | 现象 | 处理 |
 |---|---|
@@ -201,7 +259,7 @@ codesign -f -s "你的证书" --entitlements entitlements-original.plist \
 
 ---
 
-## 九、自制补丁
+## 十、自制补丁
 
 不想用现成 IPA、或 App 升级后想自己打补丁：
 
@@ -216,8 +274,8 @@ python3 tools/patch_ios_bundle.py main.jsbundle.orig main.jsbundle.patched
 
 ---
 
-## 十、致谢与参考
+## 十一、致谢与参考
 
-- 参考项目：[tesla-cn-live-camera-mod](https://github.com/981773252/tesla-cn-live-camera-mod)（Android LSPosed `patched.bundle` 两处补丁思路、车机侧补丁）
+- **前置项目 / 车机侧补丁**：[tesla-cn-live-camera-mod](https://github.com/981773252/tesla-cn-live-camera-mod)（**先刷入车机**；Android LSPosed `patched.bundle` 两处补丁思路、`car/apply_all.sh` 车机补丁、完整技术报告）
 - 反汇编工具：[hermes-dec](https://github.com/P1sec/hermes-dec)
 - 本项目仅用于个人学习与自有设备的功能研究，详见 [DISCLAIMER.md](DISCLAIMER.md)
