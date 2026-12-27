@@ -1,5 +1,27 @@
 # 技术原理与偏移表
 
+## 0. 前置：车机侧（先做，再签名）
+
+本仓库的补丁**只作用于 iPhone App 端**。中国区车机对实时摄像头另有硬编码门控，由 [tesla-cn-live-camera-mod](https://github.com/981773252/tesla-cn-live-camera-mod) 负责，安装顺序必须是**先刷车机、再签名装 App**（见 [README 第四章](../README.md#四前置车机侧先刷入务必先做)）。
+
+车机侧原理（`QtCarServer` / `libQtCarGUI.so` 内置 `VehicleUtils` 对 CN 区硬编码 `return false`）：
+
+- `hasMobileDashcamViewer` / `hasWebcamLocale`：`countryCode == "CN"` → false
+- `hasPremiumConnectivity`：`VAPI_connectivityPackage == "Base"` → false
+- `/sys/firmware/oem/eom=1` 被判 factory-gated → `hermes-livestream` 被 run 脚本关掉
+- `VehicleManager` / `DashCamManager` 据上述结果写 `/tmp/dashcam/remote_dashcam_enabled` 并上报 `webcam_supported` / `webcam_available`
+
+参考仓库 `car/apply_all.sh` 的改动：`libQtCarGUI.so` 3 处字节补丁、`hermes-livestream` run 脚本去 factory 门控、`QtCarServer` 4 处字节补丁（含 `hasWebcamFeature → true`），全部通过 `/tmp` 生成补丁副本 + `mount --bind` 覆盖，不改只读 rootfs，**重启失效需重刷**。仅匹配固件 `feature-2026.14.13-4-d87d2e2c46`（Intel ICE x86-64）的二进制 md5：
+
+| 文件 | 原版 md5 |
+|---|---|
+| `/usr/tesla/UI/lib/libQtCarGUI.so.1.0.0` | `d9ad2569ca554a0fb3befd9e6766e7bc` |
+| `/usr/tesla/UI/bin/QtCarServer` | `f9b6946ca73120381e7a1de4a9771d72` |
+
+就绪判据（车机 root shell）：`sv status hermes-livestream` = run、`/tmp/dashcam/remote_dashcam_enabled` 存在、`GUI_mobileCameraAccessEnabled=true`、`FEATURE_CamViewerServiceEnabled=true`、`VAPI_connectivityPackage=Premium`、`GUI_sentryModeState` 非 Off。
+
+> 本项目实测车机 `feature-2026.26.200-fsd-cn` 已天然满足以上全部条件，因此未开车机补丁；其 `libQtCarGUI.so` md5 `d431078f…` / `QtCarServer` `19b14632…` 与参考仓库不匹配，若强行套用偏移会失败，**md5 不一致就不要刷**。
+
 ## 1. 目标文件
 
 | 项 | 值 |
