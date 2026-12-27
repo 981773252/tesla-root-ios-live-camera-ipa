@@ -1,5 +1,7 @@
 # Releases 附件说明
 
+> 🚨 **下载前请先完成车机侧刷入**：[tesla-cn-live-camera-mod](https://github.com/981773252/tesla-cn-live-camera-mod) → 车机 root shell 执行 `sh /tmp/car/apply_all.sh` → 开启哨兵模式与「通过手机应用程序查看摄像头」，**然后再签名安装本仓库的 IPA**。详见 [README 第四章](../README.md#四前置车机侧先刷入务必先做)。车机未就绪会导致「入口有、画面没有」。
+
 GitHub 普通仓库文件上限 100 MB，成品 IPA（649 MB）**只能作为 Release 附件**提供，不能提交进 git。本仓库的 git 历史里不含任何 Tesla 二进制文件。
 
 ## 附件清单
